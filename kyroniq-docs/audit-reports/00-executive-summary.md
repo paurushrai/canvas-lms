@@ -61,3 +61,5 @@ This is a **healthy, well-operated 20-year monolith wearing two skins**: a genui
 | 07 | `07-implementation-plan.md` | Phased, non-breaking remediation plan (8 phases, modular sub-tasks) |
 
 Each report is self-contained: severity-ranked findings with location, evidence, issue, recommendation, and pros/cons. **Report 07** turns all findings into a sequenced, flag-gated, non-breaking execution plan.
+
+> **Start here for execution:** `../IMPLEMENTATION-ROADMAP.md` is the master plan — it organizes everything into 3 shipments (frontend revamp → backend/DB/security → marketplace) plus a cost-optimized-architecture backlog track, and maps report 07's phases into each shipment.
