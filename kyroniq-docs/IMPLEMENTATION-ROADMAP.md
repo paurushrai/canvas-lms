@@ -62,6 +62,39 @@ Shipment 3  (Marketplace)               ── LATER, backlog
 
 ---
 
+# STANDARDS TRACK — 1EdTech conformance (runs across Shipments 1–2 + backlog)
+
+**Full analysis:** `standards/1edtech-knowledge-base.md` (every spec + requirements) and `standards/1edtech-compliance-audit.md` (what the fork does/doesn't do). The rule you set: **easy-to-follow standards ship side-by-side with Shipments 1–2; complex ones go to backlog.**
+
+**The critical reframe:** Canvas is *already* **LTI Advantage Complete** (LTI 1.3 + Deep Linking + NRPS + AGS), plus Dynamic Registration, Common Cartridge, and QTI import/export. So the top standards priority is **not breaking conformance during the revamp** — not new build.
+
+### Ship side-by-side (easy, high value)
+
+| ID | Standards item | Folds into | Why easy |
+|---|---|---|---|
+| **S1** | **Preserve LTI Advantage + render LTI launches / Deep Linking / AGS grades in the new UI** | **Shipment 1 (1D)** | Preservation, not new code. Acceptance criterion: every existing + LTI-compliant plugin still launches from the new frontend. |
+| **S2** | **WCAG 2.1/2.2 AA in the new frontend** | **Shipment 1 (1E)** | Cheapest while rebuilding; audit 04 already schedules axe-core 4.x + jsx-a11y. LMS legal requirement. |
+| **S3** | **Data Privacy 1.0 rubric + TrustEd Apps alignment** | **Shipment 2 (2B)** | ~20-question disclosure + vetting process. Almost no code; procurement gate in US K-12/gov. |
+| **S4** | **Security Framework 1.1 conformance statement** | **Shipment 2 (2B)** | Already satisfied implicitly (LTI OAuth2/OIDC/JWKS/TLS). Just document it and keep it true through the backend refactor. |
+
+### Standards backlog (complex — sequence deliberately, before/with marketplace)
+
+| ID | Standards item | Difficulty | Note |
+|---|---|---|---|
+| **S5** | **OneRoster 1.2** — CSV Consumer first, then REST | Hard | Highest K-12 market value; entirely absent today (SIS is Canvas-proprietary CSV). |
+| **S6** | **Open Badges 3.0 (W3C Verifiable Credentials)** → **CLR 2.0** | Hard → cheap follow-on | New credentialing subsystem (VC proofs, key mgmt, Badge Connect). CLR 2.0 wraps OB 3.0. Strategic. |
+| **S7** | **QTI 3.0** assessment engine + player | Hard | Host the player in the new frontend. Keep QTI 2.2 read-compat interim. |
+| **S8** | **CASE 1.1** standards/competency exchange | Medium | Replaces proprietary AB Connect; do if standards-based grading/CBE becomes a pillar. |
+| **S9** | **Caliper 1.2** full sensor + profiles | Medium | After Shipment 2B observability (shared instrumentation); weigh vs xAPI. |
+| **S10** | **Edu-API** (higher-ed rostering) | Watch | Still Candidate Final; don't hard-commit. Use OneRoster for K-12 meanwhile. |
+| **S11** | **Common Cartridge 1.4** (LTI 1.3 + QTI 3.0 in cartridge) | Medium | Forward target once QTI 3.0 (S7) lands. |
+
+**Legacy (keep or sunset, don't invest):** LTI 1.1 / 2.0 Tool Proxy / Content-Item 1.0 (backward compat only); ignore LIS, APIP-standalone, AfA, IMS LOM, OB 2.x (read-only), CLR 1.0, ePortfolio.
+
+**Sequencing note:** S5–S8 are strong candidates to precede or bundle with **Shipment 3 (marketplace)** — an LTI marketplace is far more credible when the host platform also leads on OneRoster, credentials, and QTI 3.0 conformance.
+
+---
+
 # BACKLOG A — Cost-Optimized Architecture (later, **before** Shipment 3)
 
 **Goal:** re-architect for **least cost** across cloud compute, hosting, database, caching, and dependencies — *after* the revamp is stable. Shipments 1–2 deliberately optimize for transition simplicity, not cost; this track pays that back. **Gate:** start only once Shipment 2B observability is live, so decisions are metric-driven, not guessed.
@@ -122,3 +155,5 @@ Shipment 2B/2C ──► 2D/2E/2F  (parallel, non-breaking)                │
 - `audit-reports/07-implementation-plan.md` — detailed phase-level task catalog (referenced by the shipments above).
 - `architecture/folder-structure-guide.md` — where new code goes.
 - `architecture/modernization-and-marketplace-strategy.md` — strangler approach + full marketplace design (Shipment 3 source of truth).
+- `standards/1edtech-knowledge-base.md` — every 1EdTech spec, version, conformance requirements.
+- `standards/1edtech-compliance-audit.md` — what the fork implements vs the gaps, easy-vs-complex (Standards Track source of truth).
