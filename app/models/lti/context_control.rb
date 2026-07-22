@@ -179,7 +179,7 @@ class Lti::ContextControl < ApplicationRecord
       old_path = calculate_path(old_parent) + context_segment
       new_path = calculate_path(new_parent) + context_segment
 
-      where("path like ?", "%#{old_path}%").update_all(sanitize_sql("path = replace(path, '#{old_path}', '#{new_path}')"))
+      where("path like ?", "%#{old_path}%").update_all(["path = replace(path, ?, ?)", old_path, new_path])
     end
 
     def path_segment_for(context)
