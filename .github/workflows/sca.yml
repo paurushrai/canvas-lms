@@ -1,0 +1,28 @@
+name: SCA
+
+on:
+  pull_request:
+    branches: ['*']
+  schedule:
+    - cron: '0 6 * * 1'   # weekly Monday sweep
+
+jobs:
+  osv-scan:
+    name: osv-scanner (report-only)
+    runs-on: ubuntu-22.04
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install osv-scanner
+        run: |
+          curl -sSfL https://github.com/google/osv-scanner/releases/latest/download/osv-scanner_linux_amd64 -o /usr/local/bin/osv-scanner
+          chmod +x /usr/local/bin/osv-scanner
+      - name: Scan lockfiles
+        run: |
+          osv-scanner --lockfile=Gemfile.lock --lockfile=yarn.lock --format=json > osv-report.json || true
+          osv-scanner --lockfile=Gemfile.lock --lockfile=yarn.lock --format=table || true
+      - name: Upload CVE inventory
+        uses: actions/upload-artifact@v4
+        with:
+          name: osv-cve-inventory
+          path: osv-report.json
