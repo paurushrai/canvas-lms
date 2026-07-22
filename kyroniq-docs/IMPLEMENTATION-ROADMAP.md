@@ -133,6 +133,8 @@ Candidate levers (to be prioritized with real usage metrics):
 Shipment 2A (CI + security)  ──►  gates ──►  Shipment 1 (frontend)   │
         │                                    1A→1B→1C→1D→1E          │
 Shipment 2B/2C ──► 2D/2E/2F  (parallel, non-breaking)                │
+        │                                                            │
+Standards Track S1–S4 rides along (S1→1D, S2→1E, S3+S4→2B)           │
         └────────────────────────────────────────────────────────────┘
                                    │
                                    ▼
@@ -140,11 +142,15 @@ Shipment 2B/2C ──► 2D/2E/2F  (parallel, non-breaking)                │
                     │  Backlog A: cost-optimized arch  │  (metric-driven, before marketplace)
                     │              │                   │
                     │              ▼                   │
+                    │  Standards backlog S5–S11        │  (complex specs; precede/bundle with S3)
+                    │              │                   │
+                    │              ▼                   │
                     │  Shipment 3: marketplace (staged)│
                     └──────────────────────────────────┘
 ```
 
 - **Shipments 1 and 2 run concurrently.** 2A is the only hard gate (safety net before deleting legacy UI).
+- **Standards Track** costs no extra sequencing in the NOW box: S1–S4 ride the shipments they fold into (S1→1D, S2→1E, S3+S4→2B). Complex specs S5–S11 sit in the standards backlog — no hard gate on Backlog A, but sequenced to precede or bundle with Shipment 3 (marketplace credibility).
 - **Backlog A** waits for stable revamp + live observability (2B).
 - **Shipment 3** waits for a cheap-to-run platform (Backlog A) so you don't scale an ecosystem on an expensive base.
 
