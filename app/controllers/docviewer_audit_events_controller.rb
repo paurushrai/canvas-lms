@@ -76,8 +76,8 @@ class DocviewerAuditEventsController < ApplicationController
   def check_jwt_token
     claims = Canvas::Security.decode_jwt(params[:token], [Canvadoc.jwt_secret])
 
-    mismatched = %i[submission_id canvas_user_id document_id].select do |claim|
-      claims[claim].to_s != params[claim].to_s
+    mismatched = %i[submission_id canvas_user_id document_id].reject do |claim|
+      claims[claim].to_s == params[claim].to_s
     end
 
     if mismatched.any?

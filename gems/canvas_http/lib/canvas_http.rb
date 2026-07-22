@@ -52,7 +52,9 @@ module CanvasHttp
   # gap between validation and Net::HTTP re-resolving the host on connect.
   # Kill-switch: Canvas can wire this to a Setting via an initializer.
   def self.pin_resolved_ip?
-    @pin_resolved_ip.nil? ? true : @pin_resolved_ip
+    return true if @pin_resolved_ip.nil?
+
+    @pin_resolved_ip
   end
 
   def self.pin_resolved_ip=(value)
