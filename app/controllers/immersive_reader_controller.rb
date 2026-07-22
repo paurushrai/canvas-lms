@@ -22,8 +22,17 @@
 
 class ImmersiveReaderController < ApplicationController
   before_action :require_config
+  before_action :throttle_token_requests, only: :authenticate
 
   class ServiceError < StandardError; end
+
+  # Per-user cap on Azure token minting per window. The endpoint carries no
+  # course context (the front-end launch does not send one), so context-scoped
+  # authorization would break the launch; rate-limiting is the proportionate
+  # guard against cost/quota abuse of the paid Azure resource. Tightening to a
+  # context grant is a follow-up that needs a coordinated front-end change.
+  MAX_TOKENS_PER_WINDOW = 10
+  THROTTLE_WINDOW = 1.minute
 
   def authenticate
     response = CanvasHttp.post(service_url, headers, form_data: form)
@@ -51,6 +60,18 @@ class ImmersiveReaderController < ApplicationController
   end
 
   private
+
+  def throttle_token_requests
+    return unless Setting.get("immersive_reader_rate_limit", "true") == "true"
+
+    cache_key = "immersive_reader_token_requests:#{@current_user.global_id}"
+    count = (Rails.cache.read(cache_key) || 0) + 1
+    Rails.cache.write(cache_key, count, expires_in: THROTTLE_WINDOW)
+
+    if count > MAX_TOKENS_PER_WINDOW
+      render json: { message: "Rate limit exceeded" }, status: :too_many_requests
+    end
+  end
 
   def increment_error_count(response)
     InstStatsd::Statsd.distributed_increment(

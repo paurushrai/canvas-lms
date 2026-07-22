@@ -61,6 +61,40 @@ describe ImmersiveReaderController do
       .once
   end
 
+  context "rate limiting" do
+    let_once(:user) { user_model }
+
+    before do
+      stub_request(:post, "https://login.windows.net/faketenantid/oauth2/token")
+        .to_return(status: 200, body: { access_token: "tok" }.to_json)
+      user_session(user)
+      allow(controller).to receive(:ir_config).and_return(
+        {
+          tenant_id: "faketenantid",
+          client_id: "fakeclientid",
+          client_secret: "fakesecret",
+          subdomain: "fakesub"
+        }
+      )
+    end
+
+    it "throttles a user past the per-window cap" do
+      enable_cache do
+        ImmersiveReaderController::MAX_TOKENS_PER_WINDOW.times { get "authenticate" }
+        get "authenticate"
+        assert_status(429)
+      end
+    end
+
+    it "does not throttle when disabled via Setting" do
+      Setting.set("immersive_reader_rate_limit", "false")
+      enable_cache do
+        (ImmersiveReaderController::MAX_TOKENS_PER_WINDOW + 3).times { get "authenticate" }
+        expect(response).to have_http_status(:ok)
+      end
+    end
+  end
+
   context "when the token request fails" do
     let_once(:user) { user_model }
 
