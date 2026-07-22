@@ -10,6 +10,29 @@
 
 ---
 
+## STATUS — ✅ COMPLETE & MERGED (2026-07-22)
+
+Merged to fork `paurushrai/canvas-lms` master via PR #1 (merge commit `78e07ee`). NOT on upstream Instructure. Verified: canvas_http 41/0, SSRF consumer blast radius 613/0, Phase 1 fixes 139/0; RuboCop clean on touched files; ratchet green.
+
+| Task | State | Notes |
+|---|---|---|
+| 0.0 New-repo bootstrap | ⬜ deferred | Optional; frontend repo-boundary decision still open (Shipment 1). |
+| 0.1 Backend CI (`backend.yml`) | ✅ done | rspec+rubocop, non-blocking. |
+| 0.2 SCA (`sca.yml`) | ✅ done | osv-scanner, report-only. |
+| 0.3 Ratchet (`script/ratchet.sh` + baseline + `ratchet.yml`) | ✅ done | Baseline: TS 7711, big files 102, jQuery 954, serialize 79, core after_save 59. |
+| 0.4 Staging runbook | ✅ doc only | `staging-setup.md`; infra provisioning is the operator's. |
+| 1.1 SSRF | ✅ **scoped** | Blocklist gaps only (169.254/::1/fe80/::ffff). **DNS-rebind TOCTOU pinning DEFERRED** — pinning in `connection_for_uri` resolved hosts independently and broke InstFS/media/LTI; needs threading the validated IP through the request stack (own PR). |
+| 1.2 LMGB scoping | ✅ done | `api_find` over `users_visible_to`. |
+| 1.3 Docviewer JWT binding | ✅ done, flag OFF | `docviewer_enforce_jwt_claims`=false until Canvas→Canvadocs issuer confirmed to embed claims. |
+| 1.4 ContextControl SQL | ✅ done | Bound params. |
+| 1.5 Immersive Reader | ✅ **adapted** | Per-user rate-limit (`immersive_reader_rate_limit`=on), NOT context-scoping — route carries no context, frontend sends none. |
+
+**Open follow-ups:** (a) DNS-rebind TOCTOU PR; (b) flip `docviewer_enforce_jwt_claims` after issuer check; (c) full local suite is noisy serially (env/flake) — rely on PR CI (sharded/retries) as the full-suite authority.
+
+**Local test env (gitignored, kept for reuse):** `docker-compose.override.yml` (code mount + gem volumes), `config/*.yml` copied from `docker-compose/config/`, test DB migrated. Run specs: `docker compose run --rm web bash -c "bundle exec rspec <path>"`.
+
+---
+
 ## Context you need before starting (read once)
 
 You have **zero prior context** on this codebase. Key facts:

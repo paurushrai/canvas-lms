@@ -3,6 +3,11 @@
 **Date:** 2026-07-21
 **This is the master plan.** It sequences everything into three shipments plus two backlog tracks, and maps the detailed task catalog in `audit-reports/07-implementation-plan.md` (phases 0–7) into each shipment. Where a task is spelled out there, this doc references it rather than repeating it.
 
+## Progress log
+
+- **2026-07-22 — ✅ Shipment 2A (2A) DONE & MERGED** to fork `paurushrai/canvas-lms` master (PR #1, merge `78e07ee`; not on upstream). Backend CI + SCA + debt ratchet + staging runbook, and 5 security hotfixes. Full task-level status + deviations: `execution-plans/2026-07-22-shipment-2A-safety-net-security.md`. Two intentional deviations: SSRF shipped blocklist-only (DNS-rebind TOCTOU deferred to its own PR); Immersive Reader uses per-user rate-limit not context-scoping. This clears the only hard gate — **Shipment 1 and the rest of Shipment 2 are now unblocked.**
+- **Next:** Shipment 1 (frontend revamp) — blocked only on the open frontend repo-boundary decision (separate repo vs monorepo folder). Optionally in parallel: Shipment 2B (observability).
+
 ## Guiding principles (apply to every shipment)
 
 1. **Non-breaking, feature-preserving.** Every current feature keeps working. New paths run alongside old ones; old is deleted only after the new reaches parity. (Full non-breaking rules: `audit-reports/07-implementation-plan.md`.)
