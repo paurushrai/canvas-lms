@@ -1,0 +1,88 @@
+name: Backend
+
+on:
+  pull_request:
+    branches:
+      - '*'
+    paths:
+      - '.github/workflows/backend.yml'
+      - 'Gemfile'
+      - 'Gemfile.lock'
+      - 'Gemfile.d/**'
+      - 'app/**'
+      - 'lib/**'
+      - 'gems/**'
+      - 'config/**'
+      - 'spec/**'
+      - '.rubocop.yml'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rubocop:
+    name: RuboCop (changed files)
+    runs-on: ubuntu-22.04
+    continue-on-error: true   # non-blocking until backlog is zero (guarantee #3)
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.4'
+          bundler-cache: true
+      - name: RuboCop on changed Ruby files
+        run: |
+          BASE="${{ github.event.pull_request.base.sha }}"
+          CHANGED=$(git diff --name-only --diff-filter=ACMR "$BASE"...HEAD -- '*.rb' | tr '\n' ' ')
+          if [ -z "$CHANGED" ]; then echo "No Ruby changes"; exit 0; fi
+          bundle exec rubocop --force-exclusion $CHANGED
+
+  rspec:
+    name: RSpec (Shard ${{ matrix.shard }})
+    runs-on: ubuntu-22.04
+    continue-on-error: true   # non-blocking until green (guarantee #3)
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    services:
+      postgres:
+        image: postgres:14
+        env:
+          POSTGRES_PASSWORD: sekret
+          POSTGRES_USER: canvas
+          POSTGRES_DB: canvas_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 10s
+          --health-timeout 5s --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 10s
+          --health-timeout 5s --health-retries 5
+    env:
+      RAILS_ENV: test
+      ENCRYPTION_KEY: facdd3a131ddd8988b14f6e4e01039c93cfa0160
+      DATABASE_URL: postgres://canvas:sekret@localhost:5432/canvas_test
+      TEST_QUEUE_WORKERS: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.4'
+          bundler-cache: true
+      - name: Prepare config
+        run: |
+          for f in database redis cache_store security dynamic_settings; do
+            [ -f "config/$f.yml" ] || cp "config/$f.yml.example" "config/$f.yml" 2>/dev/null || true
+          done
+      - name: Setup test DB
+        run: bundle exec rake db:test:prepare
+      - name: RSpec shard ${{ matrix.shard }}
+        run: |
+          bundle exec rspec --seed 12345 $(ruby -e 'files=Dir["spec/**/*_spec.rb"].sort; slice=files.each_slice((files.size/4.0).ceil).to_a[ARGV[0].to_i-1] || []; puts slice.join(" ")' ${{ matrix.shard }})
