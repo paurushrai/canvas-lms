@@ -74,7 +74,18 @@ class DocviewerAuditEventsController < ApplicationController
   end
 
   def check_jwt_token
-    Canvas::Security.decode_jwt(params[:token], [Canvadoc.jwt_secret])
+    claims = Canvas::Security.decode_jwt(params[:token], [Canvadoc.jwt_secret])
+
+    mismatched = %i[submission_id canvas_user_id document_id].reject do |claim|
+      claims[claim].to_s == params[claim].to_s
+    end
+
+    if mismatched.any?
+      Rails.logger.warn("docviewer JWT claim mismatch: #{mismatched.join(",")}")
+      if Setting.get("docviewer_enforce_jwt_claims", "false") == "true"
+        render json: { message: "JWT claims do not match target" }, status: :unauthorized
+      end
+    end
   rescue
     render json: { message: "JWT signature invalid" }, status: :unauthorized
   end

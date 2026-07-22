@@ -285,6 +285,21 @@ describe "CanvasHttp" do
       expect(CanvasHttp.insecure_host?("192.198.0.0")).to be false
     end
 
+    it "blocks the cloud-metadata link-local range" do
+      allow(Resolv).to receive(:getaddresses).with("metadata.evil").and_return(["169.254.169.254"])
+      expect(CanvasHttp.insecure_host?("metadata.evil")).to be true
+    end
+
+    it "blocks IPv6 loopback" do
+      allow(Resolv).to receive(:getaddresses).with("v6.evil").and_return(["::1"])
+      expect(CanvasHttp.insecure_host?("v6.evil")).to be true
+    end
+
+    it "blocks IPv4-mapped loopback" do
+      allow(Resolv).to receive(:getaddresses).with("mapped.evil").and_return(["::ffff:127.0.0.1"])
+      expect(CanvasHttp.insecure_host?("mapped.evil")).to be true
+    end
+
     it "raises an error when URL is not resolveable" do
       bad_url = "this-should-never-be-a-real-url-registered-by-anyone.fake-tld"
       expect { CanvasHttp.insecure_host?(bad_url) }.to raise_error(CanvasHttp::UnresolvableUriError)

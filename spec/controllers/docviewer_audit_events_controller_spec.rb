@@ -62,6 +62,40 @@ describe DocviewerAuditEventsController do
     }
   end
 
+  describe "JWT claim binding" do
+    before do
+      assignment = Assignment.create!(course: @course, name: "anonymous", anonymous_grading: true)
+      @submission = assignment.submit_homework(@student, submission_type: "online_upload", attachments: [@attachment])
+      Setting.set("docviewer_enforce_jwt_claims", "true")
+    end
+
+    def bound_token(submission_id:, canvas_user_id:, document_id:)
+      Canvas::Security.create_jwt({ submission_id:, canvas_user_id:, document_id: }, nil, @secret, :HS512)
+    end
+
+    it "rejects a token whose submission_id claim does not match params" do
+      other = Assignment.create!(course: @course, name: "other", anonymous_grading: true)
+      other_sub = other.submit_homework(@student, submission_type: "online_upload", attachments: [@attachment])
+      token = bound_token(submission_id: other_sub.id, canvas_user_id: @teacher.id, document_id: @attachment.canvadoc.document_id)
+      post :create, format: :json, params: default_params.merge(token:)
+      expect(response).to have_http_status(:unauthorized)
+      expect(response.parsed_body.fetch("message")).to eq "JWT claims do not match target"
+    end
+
+    it "accepts a token whose claims match params" do
+      token = bound_token(submission_id: @submission.id, canvas_user_id: @teacher.id, document_id: @attachment.canvadoc.document_id)
+      post :create, format: :json, params: default_params.merge(token:)
+      expect(response).not_to have_http_status(:unauthorized)
+    end
+
+    it "only logs (does not reject) when enforcement is disabled" do
+      Setting.set("docviewer_enforce_jwt_claims", "false")
+      # default_params carries an empty-claim token -> mismatched, but log-only
+      post :create, format: :json, params: default_params
+      expect(response).not_to have_http_status(:unauthorized)
+    end
+  end
+
   describe "status codes" do
     it "renders status unauthorized if not passed a correct jwt auth token" do
       assignment = Assignment.create!(course: @course, name: "anonymous", anonymous_grading: true)

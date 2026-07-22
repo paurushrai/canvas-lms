@@ -1,0 +1,15 @@
+name: Ratchet
+
+on:
+  pull_request:
+    branches: ['*']
+
+jobs:
+  debt-ratchet:
+    name: Debt ratchet (no-worse)
+    runs-on: ubuntu-22.04
+    continue-on-error: true   # warn first; flip to blocking once trusted
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run ratchet
+        run: bash script/ratchet.sh check

@@ -72,6 +72,19 @@ describe "LMGB User Details API", type: :request do
       assert_forbidden
     end
 
+    it "returns 404 for a user not enrolled in the course" do
+      outsider = user_factory(active_all: true)
+      @user = @teacher
+      raw_api_call(:get,
+                   lmgb_user_details_url(@course, outsider),
+                   controller: "lmgb_user_details",
+                   action: "show",
+                   format: "json",
+                   course_id: @course.id.to_s,
+                   id: outsider.id.to_s)
+      assert_status(404)
+    end
+
     it "requires user to have view_all_grades permission" do
       other_teacher = teacher_in_course(active_all: true).user
       @course.account.role_overrides.create!(role: teacher_role, enabled: false, permission: :view_all_grades)
