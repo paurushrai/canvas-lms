@@ -47,20 +47,6 @@ module CanvasHttp
     @blocked_ip_ranges = range
   end
 
-  # When true (default), connections are opened to the exact IP that was
-  # validated against the blocklist, eliminating the DNS-rebinding TOCTOU
-  # gap between validation and Net::HTTP re-resolving the host on connect.
-  # Kill-switch: Canvas can wire this to a Setting via an initializer.
-  def self.pin_resolved_ip?
-    return true if @pin_resolved_ip.nil?
-
-    @pin_resolved_ip
-  end
-
-  def self.pin_resolved_ip=(value)
-    @pin_resolved_ip = value
-  end
-
   class Error < ::StandardError
     attr_reader :body
 
@@ -153,7 +139,7 @@ module CanvasHttp
       current_host = uri.host
       raise CircuitBreakerError if CircuitBreaker.tripped?(current_host)
 
-      http = CanvasHttp.connection_for_uri(uri, enforce_ip_block: true)
+      http = CanvasHttp.connection_for_uri(uri)
 
       request = request_class.new(uri.request_uri, other_headers)
       add_form_data(request, form_data, multipart:, streaming:) if form_data
@@ -286,20 +272,6 @@ module CanvasHttp
   def self.insecure_host?(host)
     return false if blocked_ip_ranges.empty?
 
-    resolved_ips(host).any? do |addr|
-      if ip_in_blocked_range?(addr)
-        logger.warn("CANVAS_HTTP WARNING insecure address | host: #{host} | insecure_address: #{addr}")
-        true
-      else
-        false
-      end
-    end
-  end
-
-  # Resolves +host+ to its parseable IPAddr list, raising if it resolves to
-  # nothing usable. Shared by insecure_host? (validation) and
-  # connection_for_uri (pinning) so both operate on the same resolution.
-  def self.resolved_ips(host)
     resolved_addrs = Resolv.getaddresses(host)
     unless resolved_addrs.any?
       # this is actually a different condition than the host being insecure,
@@ -319,34 +291,21 @@ module CanvasHttp
       raise UnresolvableUriError, "#{host} resolves to only unparseable IPs..."
     end
 
-    ip_addrs
-  end
-
-  def self.ip_in_blocked_range?(ip_addr)
-    blocked_ip_ranges.any? { |range| ::IPAddr.new(range).include?(ip_addr) }
+    blocked_ip_ranges.each do |range|
+      addr_range = ::IPAddr.new(range)
+      ip_addrs.any? do |addr|
+        if addr_range.include?(addr)
+          logger.warn("CANVAS_HTTP WARNING insecure address | host: #{host} | insecure_address: #{addr} | range: #{range}")
+          return true
+        end
+      end
+    end
+    false
   end
 
   # returns a Net::HTTP connection object for the given URI object
-  #
-  # enforce_ip_block: when true (used by the checked request() flow), pin the
-  # connection to a resolved *non-blocked* IP and refuse if the host now
-  # resolves only to blocked addresses — this closes the DNS-rebinding window
-  # between validate_url's check and the socket connect. When false (trusted
-  # direct callers such as Canvadocs, which deliberately target internal
-  # services), pin the first resolved IP without blocking, so behavior is
-  # unchanged for them. Either way Host/SNI stay as uri.host.
-  def self.connection_for_uri(uri, enforce_ip_block: false)
+  def self.connection_for_uri(uri)
     http = Net::HTTP.new(uri.host, uri.port)
-    if pin_resolved_ip?
-      ips = resolved_ips(uri.host)
-      if enforce_ip_block && blocked_ip_ranges.any?
-        pinned = ips.find { |addr| !ip_in_blocked_range?(addr) }
-        raise InsecureUriError, "#{uri.host} resolves only to blocked addresses" unless pinned
-      else
-        pinned = ips.first
-      end
-      http.ipaddr = pinned.to_s if pinned
-    end
     http.use_ssl = (uri.scheme == "https")
     http.ssl_timeout = http.open_timeout = OPEN_TIMEOUT
     http.read_timeout = READ_TIMEOUT
