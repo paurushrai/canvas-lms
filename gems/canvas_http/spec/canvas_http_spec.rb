@@ -152,6 +152,7 @@ describe "CanvasHttp" do
       http = instance_double(Net::HTTP)
       allow(Net::HTTP).to receive(:new) { http }
       expect(http).to receive(:use_ssl=).with(true)
+      expect(http).to receive(:ipaddr=) # connection pinned to the validated IP (DNS-rebinding defense)
       expect(http).not_to receive(:verify_mode=).with(OpenSSL::SSL::VERIFY_NONE)
       expect(http).to receive(:verify_hostname=).with(false) # temporary; until all offenders are fixed
       expect(http).to receive(:verify_callback=)             # temporary; until all offenders are fixed
@@ -285,6 +286,21 @@ describe "CanvasHttp" do
       expect(CanvasHttp.insecure_host?("192.198.0.0")).to be false
     end
 
+    it "blocks the cloud-metadata link-local range" do
+      allow(Resolv).to receive(:getaddresses).with("metadata.evil").and_return(["169.254.169.254"])
+      expect(CanvasHttp.insecure_host?("metadata.evil")).to be true
+    end
+
+    it "blocks IPv6 loopback" do
+      allow(Resolv).to receive(:getaddresses).with("v6.evil").and_return(["::1"])
+      expect(CanvasHttp.insecure_host?("v6.evil")).to be true
+    end
+
+    it "blocks IPv4-mapped loopback" do
+      allow(Resolv).to receive(:getaddresses).with("mapped.evil").and_return(["::ffff:127.0.0.1"])
+      expect(CanvasHttp.insecure_host?("mapped.evil")).to be true
+    end
+
     it "raises an error when URL is not resolveable" do
       bad_url = "this-should-never-be-a-real-url-registered-by-anyone.fake-tld"
       expect { CanvasHttp.insecure_host?(bad_url) }.to raise_error(CanvasHttp::UnresolvableUriError)
@@ -333,6 +349,30 @@ describe "CanvasHttp" do
       http = CanvasHttp.connection_for_uri(URI.parse("https://example.com"))
       expect(http.address).to eq("example.com")
       expect(http.use_ssl?).to be(true)
+    end
+
+    describe "IP pinning (DNS-rebinding defense)" do
+      it "pins the connection to the validated public IP, preserving Host/SNI" do
+        allow(Resolv).to receive(:getaddresses).with("pin.example").and_return(["93.184.216.34"])
+        http = CanvasHttp.connection_for_uri(URI.parse("http://pin.example/"))
+        expect(http.ipaddr).to eq("93.184.216.34")
+        expect(http.address).to eq("pin.example")
+      end
+
+      it "refuses to connect when the host resolves only to a blocked address" do
+        allow(Resolv).to receive(:getaddresses).with("rebind.evil").and_return(["127.0.0.1"])
+        expect { CanvasHttp.connection_for_uri(URI.parse("http://rebind.evil/")) }
+          .to raise_error(CanvasHttp::InsecureUriError)
+      end
+
+      it "does not resolve or pin when pinning is disabled" do
+        CanvasHttp.pin_resolved_ip = false
+        expect(Resolv).not_to receive(:getaddresses)
+        http = CanvasHttp.connection_for_uri(URI.parse("http://example.com:80/"))
+        expect(http.ipaddr).to be_nil
+      ensure
+        CanvasHttp.pin_resolved_ip = nil
+      end
     end
   end
 

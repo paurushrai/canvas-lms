@@ -35,12 +35,28 @@ module CanvasHttp
       "10.0.0.0/8",
       "172.16.0.0/12",
       "192.168.0.0/16",
-      "fd00::/8"
+      "169.254.0.0/16", # link-local, incl. cloud metadata 169.254.169.254
+      "fd00::/8",
+      "::1/128",        # IPv6 loopback
+      "fe80::/10",      # IPv6 link-local
+      "::ffff:0:0/96"   # IPv4-mapped IPv6 (e.g. ::ffff:127.0.0.1)
     ]
   end
 
   def self.blocked_ip_ranges=(range)
     @blocked_ip_ranges = range
+  end
+
+  # When true (default), connections are opened to the exact IP that was
+  # validated against the blocklist, eliminating the DNS-rebinding TOCTOU
+  # gap between validation and Net::HTTP re-resolving the host on connect.
+  # Kill-switch: Canvas can wire this to a Setting via an initializer.
+  def self.pin_resolved_ip?
+    @pin_resolved_ip.nil? ? true : @pin_resolved_ip
+  end
+
+  def self.pin_resolved_ip=(value)
+    @pin_resolved_ip = value
   end
 
   class Error < ::StandardError
@@ -268,6 +284,20 @@ module CanvasHttp
   def self.insecure_host?(host)
     return false if blocked_ip_ranges.empty?
 
+    resolved_ips(host).any? do |addr|
+      if ip_in_blocked_range?(addr)
+        logger.warn("CANVAS_HTTP WARNING insecure address | host: #{host} | insecure_address: #{addr}")
+        true
+      else
+        false
+      end
+    end
+  end
+
+  # Resolves +host+ to its parseable IPAddr list, raising if it resolves to
+  # nothing usable. Shared by insecure_host? (validation) and
+  # connection_for_uri (pinning) so both operate on the same resolution.
+  def self.resolved_ips(host)
     resolved_addrs = Resolv.getaddresses(host)
     unless resolved_addrs.any?
       # this is actually a different condition than the host being insecure,
@@ -287,21 +317,26 @@ module CanvasHttp
       raise UnresolvableUriError, "#{host} resolves to only unparseable IPs..."
     end
 
-    blocked_ip_ranges.each do |range|
-      addr_range = ::IPAddr.new(range)
-      ip_addrs.any? do |addr|
-        if addr_range.include?(addr)
-          logger.warn("CANVAS_HTTP WARNING insecure address | host: #{host} | insecure_address: #{addr} | range: #{range}")
-          return true
-        end
-      end
-    end
-    false
+    ip_addrs
+  end
+
+  def self.ip_in_blocked_range?(ip_addr)
+    blocked_ip_ranges.any? { |range| ::IPAddr.new(range).include?(ip_addr) }
   end
 
   # returns a Net::HTTP connection object for the given URI object
   def self.connection_for_uri(uri)
     http = Net::HTTP.new(uri.host, uri.port)
+    if blocked_ip_ranges.any? && pin_resolved_ip?
+      # Pin the connection to a validated IP so Net::HTTP cannot re-resolve the
+      # host to an internal address after validation (DNS-rebinding TOCTOU).
+      # Host/SNI stay as uri.host (passed to .new above), so TLS + Host header
+      # are unaffected.
+      safe_ip = resolved_ips(uri.host).find { |addr| !ip_in_blocked_range?(addr) }
+      raise InsecureUriError, "#{uri.host} resolves only to blocked addresses" unless safe_ip
+
+      http.ipaddr = safe_ip.to_s
+    end
     http.use_ssl = (uri.scheme == "https")
     http.ssl_timeout = http.open_timeout = OPEN_TIMEOUT
     http.read_timeout = READ_TIMEOUT
