@@ -153,7 +153,7 @@ module CanvasHttp
       current_host = uri.host
       raise CircuitBreakerError if CircuitBreaker.tripped?(current_host)
 
-      http = CanvasHttp.connection_for_uri(uri)
+      http = CanvasHttp.connection_for_uri(uri, enforce_ip_block: true)
 
       request = request_class.new(uri.request_uri, other_headers)
       add_form_data(request, form_data, multipart:, streaming:) if form_data
@@ -327,17 +327,25 @@ module CanvasHttp
   end
 
   # returns a Net::HTTP connection object for the given URI object
-  def self.connection_for_uri(uri)
+  #
+  # enforce_ip_block: when true (used by the checked request() flow), pin the
+  # connection to a resolved *non-blocked* IP and refuse if the host now
+  # resolves only to blocked addresses — this closes the DNS-rebinding window
+  # between validate_url's check and the socket connect. When false (trusted
+  # direct callers such as Canvadocs, which deliberately target internal
+  # services), pin the first resolved IP without blocking, so behavior is
+  # unchanged for them. Either way Host/SNI stay as uri.host.
+  def self.connection_for_uri(uri, enforce_ip_block: false)
     http = Net::HTTP.new(uri.host, uri.port)
-    if blocked_ip_ranges.any? && pin_resolved_ip?
-      # Pin the connection to a validated IP so Net::HTTP cannot re-resolve the
-      # host to an internal address after validation (DNS-rebinding TOCTOU).
-      # Host/SNI stay as uri.host (passed to .new above), so TLS + Host header
-      # are unaffected.
-      safe_ip = resolved_ips(uri.host).find { |addr| !ip_in_blocked_range?(addr) }
-      raise InsecureUriError, "#{uri.host} resolves only to blocked addresses" unless safe_ip
-
-      http.ipaddr = safe_ip.to_s
+    if pin_resolved_ip?
+      ips = resolved_ips(uri.host)
+      if enforce_ip_block && blocked_ip_ranges.any?
+        pinned = ips.find { |addr| !ip_in_blocked_range?(addr) }
+        raise InsecureUriError, "#{uri.host} resolves only to blocked addresses" unless pinned
+      else
+        pinned = ips.first
+      end
+      http.ipaddr = pinned.to_s if pinned
     end
     http.use_ssl = (uri.scheme == "https")
     http.ssl_timeout = http.open_timeout = OPEN_TIMEOUT

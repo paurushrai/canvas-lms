@@ -354,21 +354,29 @@ describe "CanvasHttp" do
     describe "IP pinning (DNS-rebinding defense)" do
       it "pins the connection to the validated public IP, preserving Host/SNI" do
         allow(Resolv).to receive(:getaddresses).with("pin.example").and_return(["93.184.216.34"])
-        http = CanvasHttp.connection_for_uri(URI.parse("http://pin.example/"))
+        http = CanvasHttp.connection_for_uri(URI.parse("http://pin.example/"), enforce_ip_block: true)
         expect(http.ipaddr).to eq("93.184.216.34")
         expect(http.address).to eq("pin.example")
       end
 
-      it "refuses to connect when the host resolves only to a blocked address" do
+      it "refuses to connect when an enforced host resolves only to a blocked address" do
         allow(Resolv).to receive(:getaddresses).with("rebind.evil").and_return(["127.0.0.1"])
-        expect { CanvasHttp.connection_for_uri(URI.parse("http://rebind.evil/")) }
+        expect { CanvasHttp.connection_for_uri(URI.parse("http://rebind.evil/"), enforce_ip_block: true) }
           .to raise_error(CanvasHttp::InsecureUriError)
+      end
+
+      it "pins (without blocking) for trusted direct callers targeting internal hosts" do
+        # e.g. Canvadocs, which validates without check_host and legitimately
+        # points at an internal service. Must NOT raise, must still pin.
+        allow(Resolv).to receive(:getaddresses).with("canvadocs.internal").and_return(["10.0.0.5"])
+        http = CanvasHttp.connection_for_uri(URI.parse("http://canvadocs.internal/"))
+        expect(http.ipaddr).to eq("10.0.0.5")
       end
 
       it "does not resolve or pin when pinning is disabled" do
         CanvasHttp.pin_resolved_ip = false
         expect(Resolv).not_to receive(:getaddresses)
-        http = CanvasHttp.connection_for_uri(URI.parse("http://example.com:80/"))
+        http = CanvasHttp.connection_for_uri(URI.parse("http://example.com:80/"), enforce_ip_block: true)
         expect(http.ipaddr).to be_nil
       ensure
         CanvasHttp.pin_resolved_ip = nil
