@@ -57,7 +57,7 @@ class LmgbUserDetailsController < ApplicationController
   #     }
   #   }
   def show
-    user = User.find(params[:id])
+    user = api_find(@context.users_visible_to(@current_user), params[:id])
 
     # Get user's sections in this course
     sections = @context.course_sections.joins(:enrollments)
